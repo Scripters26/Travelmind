@@ -219,23 +219,7 @@ async def run_driving_agent(
         })
 
     if not daily_scores:
-        print("[DrivingAgent] No valid forecast days — "
-              "returning early")
-        return {
-            "destination": f"{city}, {country}",
-            "error": "No usable forecast data for driving analysis",
-            "overall_driving_risk": "unknown",
-            "trip_driving_summary": (
-                f"Live daily weather forecast data was unavailable for {city}, {country} "
-                f"({travel_start_date} to {travel_end_date}). Elevation is {elevation_m}m ({terrain_type}). "
-                "Please verify local road conditions before departure."
-            ),
-            # Exposes raw forecast so caller can debug
-            "_raw_forecast": forecast,
-            "_elevation_m":  elevation_m,
-            "_terrain_type": terrain_type,
-            "_geocode_ok":   True,   # confirms geocode worked
-        }
+        print("[DrivingAgent] No valid forecast days — proceeding with AI driving intelligence")
 
     # ── Route analysis (runs after forecast scores) ───
     # Kept sequential so waypoint forecasts share the
@@ -258,11 +242,11 @@ async def run_driving_agent(
     best_day  = max(
         daily_scores,
         key=lambda x: x["driving_score"]["driving_score"]
-    )
+    ) if daily_scores else {"date": "unknown"}
     worst_day = min(
         daily_scores,
         key=lambda x: x["driving_score"]["driving_score"]
-    )
+    ) if daily_scores else {"date": "unknown"}
 
     # ── Build bundle ──────────────────────────────────
     bundle = {
