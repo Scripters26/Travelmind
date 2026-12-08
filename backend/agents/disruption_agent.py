@@ -420,6 +420,39 @@ async def run_disruption_agent(
         parsed = None
     else:
         print("[DisruptionAgent] [OK] Two-stage pipeline OK")
+        # Conditional Serper fallback ONLY for null/unknown power or connectivity fields
+        p_sit = parsed.get("power_situation") or {}
+        c_sit = parsed.get("connectivity_situation") or {}
+        needs_power = not p_sit or p_sit.get("outage_frequency") in (None, "", "unknown")
+        needs_conn = not c_sit or c_sit.get("mobile_network_risk") in (None, "", "unknown")
+        if needs_power or needs_conn:
+            print("[DisruptionAgent] Missing power/connectivity — running targeted Serper search...")
+            infra_text = await _single_search(
+                "power outage electricity mobile network ATM reliability",
+                city,
+                month_name,
+                index=2,
+            )
+            if infra_text:
+                from utils.groq_client import synthesize_structured_json
+                from config.pipeline_config import STAGE2_SYNTHESIS_SYSTEM_PROMPT
+                try:
+                    infra_json = await synthesize_structured_json(
+                        system_prompt=STAGE2_SYNTHESIS_SYSTEM_PROMPT,
+                        user_prompt=(
+                            f"Extract ONLY power_situation and connectivity_situation for {city}, {country} "
+                            f"as a JSON object with keys 'power_situation' (outage_frequency, typical_duration_hours, advisory) "
+                            f"and 'connectivity_situation' (mobile_network_risk, atm_reliability, advisory).\n\n"
+                            f"RESEARCH:\n{infra_text}"
+                        ),
+                        schema_name="disruption_infra",
+                    )
+                    if needs_power and isinstance(infra_json.get("power_situation"), dict):
+                        parsed["power_situation"] = infra_json["power_situation"]
+                    if needs_conn and isinstance(infra_json.get("connectivity_situation"), dict):
+                        parsed["connectivity_situation"] = infra_json["connectivity_situation"]
+                except Exception as exc:
+                    print(f"[DisruptionAgent] Infra fallback synthesis failed: {exc}")
 
     if parsed is None:
         return {
