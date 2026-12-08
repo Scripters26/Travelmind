@@ -414,8 +414,8 @@ async def run_disruption_agent(
             f"FINDINGS:\n{combined_findings}"
         ),
     )
-    if parsed.get("error"):
-        last_error = parsed.get("message")
+    if not isinstance(parsed, dict) or parsed.get("error"):
+        last_error = parsed.get("message") if isinstance(parsed, dict) else "Expected JSON object from synthesis"
         parsed = None
     else:
         print("[DisruptionAgent] [OK] Two-stage pipeline OK")
