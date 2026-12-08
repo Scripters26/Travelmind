@@ -27,9 +27,9 @@ def _load_env_once() -> None:
 def get_genai_client() -> genai.Client:
     _load_env_once()
 
-    api_key = os.getenv("GOOGLE_GENERATIVE_API_KEY")
+    api_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_GENERATIVE_API_KEY")
     if not api_key:
-        raise RuntimeError("GOOGLE_GENERATIVE_API_KEY is not set")
+        raise RuntimeError("GEMINI_API_KEY (or GOOGLE_GENERATIVE_API_KEY) is not set")
 
     return genai.Client(api_key=api_key)
 

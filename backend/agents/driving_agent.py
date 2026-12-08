@@ -22,6 +22,7 @@ from utils.llm import (
     SUPPORTED_GEMMA_MODELS,
     generate_content_with_timeout,
     is_retryable_model_error,
+    run_desk_two_stage,
 )
 
 load_dotenv()
@@ -338,64 +339,20 @@ async def run_driving_agent(
     last_error = None
     last_raw   = ""
 
-    for model in DRIVING_MODELS:
-        for attempt in range(3):
-            try:
-                print(
-                    f"[DrivingAgent] {model} "
-                    f"attempt {attempt + 1}..."
-                )
-                response = await generate_content_with_timeout(
-                    model=model,
-                    contents=(
-                        f"Produce a complete driving safety "
-                        f"advisory for {city}, {country}:\n\n"
-                        f"{json.dumps(bundle, indent=2)}"
-                    ),
-                    system_instruction=DRIVING_SYSTEM_PROMPT,
-                    temperature=0.2,
-                    max_output_tokens=4096,
-                    timeout_seconds=120,
-                )
-                last_raw = (response.text or "").strip()
-                text     = last_raw \
-                    .replace("```json", "") \
-                    .replace("```", "") \
-                    .strip()
-                parsed   = json.loads(text)
-                print(f"[DrivingAgent] ✓ {model} OK")
-                break
-
-            except json.JSONDecodeError as exc:
-                last_error = (
-                    f"JSON parse failed on {model}: {exc}"
-                )
-                print(
-                    f"[DrivingAgent] {last_error} | "
-                    f"raw[:200]={last_raw[:200]}"
-                )
-                break
-            except asyncio.TimeoutError:
-                last_error = f"{model} timed out after 90s"
-                print(f"[DrivingAgent] {last_error}")
-                break
-            except Exception as exc:
-                last_error = str(exc)
-                if is_retryable_model_error(last_error):
-                    wait = 2 ** attempt
-                    print(
-                        f"[DrivingAgent] {model} server "
-                        f"error, retry in {wait}s..."
-                    )
-                    await asyncio.sleep(wait)
-                else:
-                    print(
-                        f"[DrivingAgent] {model} failed: "
-                        f"{last_error[:80]}"
-                    )
-                    break
-        if parsed:
-            break
+    parsed = await run_desk_two_stage(
+        desk_name="driving",
+        system_prompt=DRIVING_SYSTEM_PROMPT,
+        user_prompt=(
+            f"Produce a complete driving safety "
+            f"advisory for {city}, {country}:\n\n"
+            f"{json.dumps(bundle, indent=2)}"
+        ),
+    )
+    if parsed.get("error"):
+        last_error = parsed.get("message")
+        parsed = None
+    else:
+        print("[DrivingAgent] ✓ Two-stage pipeline OK")
 
     if parsed is None:
         print(

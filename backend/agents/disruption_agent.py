@@ -13,6 +13,8 @@ from utils.cache import (
 from utils.llm import (
     generate_content_with_timeout,
     is_retryable_model_error,
+    research_with_gemini,
+    run_desk_two_stage,
     SUPPORTED_GEMMA_MODELS,
 )
 
@@ -243,27 +245,16 @@ async def _knowledge_fallback(
         f"and practical advice."
     )
 
-    for model in EXTRACT_MODELS:
-        for attempt in range(3):
-            try:
-                if attempt > 0:
-                    await asyncio.sleep(2 ** attempt)
-                response = await generate_content_with_timeout(
-                    model=model,
-                    contents=prompt,
-                    temperature=0.2,
-                    max_output_tokens=1000,
-                    timeout_seconds=FALLBACK_TIMEOUT,
-                )
-                text = response.text or ""
-                if text:
-                    print(f"[DisruptionAgent] ✓ Knowledge fallback OK ({model})")
-                    return text
-            except Exception as e:
-                print(f"[DisruptionAgent] Fallback failed "
-                      f"({model}): {str(e)[:80]}")
-                if "503" in str(e) or "UNAVAILABLE" in str(e):
-                    await asyncio.sleep(5)
+    try:
+        text, _sources, _elapsed = await research_with_gemini(
+            desk_name="disruption_fallback",
+            research_prompt=prompt,
+        )
+        if text:
+            print("[DisruptionAgent] ✓ Knowledge fallback OK (Gemini)")
+            return text
+    except Exception as e:
+        print(f"[DisruptionAgent] Fallback failed: {str(e)[:80]}")
     return ""
 
 
@@ -409,51 +400,20 @@ async def run_disruption_agent(
     last_error = None
     raw        = ""
 
-    for model in EXTRACT_MODELS:
-        for attempt in range(3):
-            try:
-                if attempt > 0:
-                    await asyncio.sleep(2 ** attempt)
-
-                print(f"[DisruptionAgent] Extraction: {model} attempt {attempt+1}...")
-                resp = await generate_content_with_timeout(
-                    model=model,
-                    contents=(
-                        f"Extract travel disruption events for "
-                        f"{city}, {country} in {month_name}:\n\n"
-                        f"{combined_findings}"
-                    ),
-                    system_instruction=EXTRACTION_PROMPT,
-                    temperature=0.1,
-                    max_output_tokens=3000,
-                    timeout_seconds=EXTRACT_TIMEOUT,
-                )
-                raw    = (resp.text or "").strip()
-                text   = raw.replace("```json", "").replace("```", "").strip()
-                parsed = json.loads(text)
-                print(f"[DisruptionAgent] [OK] {model} extraction OK")
-                break
-
-            except json.JSONDecodeError as exc:
-                last_error = f"JSON parse failed ({model}): {exc}"
-                print(f"[DisruptionAgent] {last_error}")
-                print(f"[DisruptionAgent] Raw output: {raw[:300]}")
-                continue  # retry same model
-
-            except asyncio.TimeoutError:
-                last_error = f"{model} timed out"
-                print(f"[DisruptionAgent] {last_error}")
-                break
-
-            except Exception as exc:
-                last_error = str(exc)
-                if is_retryable_model_error(last_error):
-                    print(f"[DisruptionAgent] {model} retryable — retrying")
-                else:
-                    print(f"[DisruptionAgent] {model} failed: {last_error[:80]}")
-                    break
-        if parsed:
-            break
+    parsed = await run_desk_two_stage(
+        desk_name="disruption",
+        system_prompt=EXTRACTION_PROMPT,
+        user_prompt=(
+            f"Extract travel disruption events for "
+            f"{city}, {country} in {month_name}:\n\n"
+            f"{combined_findings}"
+        ),
+    )
+    if parsed.get("error"):
+        last_error = parsed.get("message")
+        parsed = None
+    else:
+        print("[DisruptionAgent] [OK] Two-stage pipeline OK")
 
     if parsed is None:
         return {

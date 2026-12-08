@@ -7,6 +7,7 @@ from utils.llm import (
     SUPPORTED_GEMMA_MODELS,
     generate_content_with_timeout,
     is_retryable_model_error,
+    run_desk_two_stage,
 )
 
 
@@ -254,49 +255,16 @@ async def run_language_agent(
     last_error = None
     last_raw = ""
 
-    for model in SUPPORTED_GEMMA_MODELS:
-        for attempt in range(3):
-            try:
-                print(f"[LanguageAgent] {model} attempt {attempt + 1}...")
-                response = await generate_content_with_timeout(
-                    model=model,
-                    contents=prompt,
-                    system_instruction=LANGUAGE_SYSTEM_PROMPT,
-                    temperature=0.2,
-                    max_output_tokens=2200,
-                    timeout_seconds=180,
-                )
-
-                last_raw = (response.text or "").strip()
-                text = last_raw.replace("```json", "").replace("```", "").strip()
-                parsed = json.loads(text)
-                print(f"[LanguageAgent] {model} OK")
-                break
-
-            except json.JSONDecodeError as exc:
-                last_error = f"JSON parse failed on {model}: {exc}"
-                print(
-                    f"[LanguageAgent] {last_error} | raw[:200]={last_raw[:200]}"
-                )
-                break
-            except asyncio.TimeoutError:
-                last_error = f"{model} timed out after 180s"
-                print(f"[LanguageAgent] {last_error}")
-                break
-            except Exception as exc:
-                last_error = str(exc)
-                if is_retryable_model_error(last_error):
-                    wait = 2 ** attempt
-                    print(
-                        f"[LanguageAgent] {model} server error, retry in {wait}s..."
-                    )
-                    await asyncio.sleep(wait)
-                else:
-                    print(f"[LanguageAgent] {model} failed: {last_error[:120]}")
-                    break
-
-        if parsed:
-            break
+    parsed = await run_desk_two_stage(
+        desk_name="language",
+        system_prompt=LANGUAGE_SYSTEM_PROMPT,
+        user_prompt=prompt,
+    )
+    if parsed.get("error"):
+        last_error = parsed.get("message")
+        parsed = None
+    else:
+        print("[LanguageAgent] Two-stage pipeline OK")
 
     if parsed is None:
         print(

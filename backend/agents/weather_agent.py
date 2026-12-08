@@ -25,6 +25,7 @@ from utils.llm import (
     SUPPORTED_GEMMA_MODELS,
     generate_content_with_timeout,
     is_retryable_model_error,
+    run_desk_two_stage,
 )
 
 load_dotenv()
@@ -270,48 +271,20 @@ async def run_weather_agent(
     last_error = None
     last_raw   = ""
 
-    for model in WEATHER_MODELS:
-        for attempt in range(3):
-            try:
-                print(f"[WeatherAgent] {model} attempt {attempt + 1}...")
-                response = await generate_content_with_timeout(
-                    model=model,
-                    contents=(
-                        f"Perform Deep Calamity Prediction and "
-                        f"Travel Analysis for {city}:\n\n"
-                        f"{json.dumps(bundle, indent=2)}"
-                    ),
-                    system_instruction=WEATHER_SYSTEM_PROMPT,
-                    temperature=0.1,
-                    max_output_tokens=4096,
-                    timeout_seconds=90,
-                )
-                # last_raw assigned before json.loads — no NameError risk
-                last_raw = (response.text or "").strip()
-                text     = last_raw.replace("```json", "").replace("```", "").strip()
-                parsed   = json.loads(text)
-                print(f"[WeatherAgent] ✓ {model} OK")
-                break
-
-            except json.JSONDecodeError as exc:
-                last_error = f"JSON parse failed on {model}: {exc}"
-                print(f"[WeatherAgent] {last_error} | raw[:200]={last_raw[:200]}")
-                break
-            except asyncio.TimeoutError:
-                last_error = f"{model} timed out after 90s"
-                print(f"[WeatherAgent] {last_error}")
-                break
-            except Exception as exc:
-                last_error = str(exc)
-                if is_retryable_model_error(last_error):
-                    wait = 2 ** attempt
-                    print(f"[WeatherAgent] {model} server error, retry in {wait}s...")
-                    await asyncio.sleep(wait)
-                else:
-                    print(f"[WeatherAgent] {model} failed: {last_error[:80]}")
-                    break
-        if parsed:
-            break
+    parsed = await run_desk_two_stage(
+        desk_name="weather",
+        system_prompt=WEATHER_SYSTEM_PROMPT,
+        user_prompt=(
+            f"Perform Deep Calamity Prediction and "
+            f"Travel Analysis for {city}:\n\n"
+            f"{json.dumps(bundle, indent=2)}"
+        ),
+    )
+    if parsed.get("error"):
+        last_error = parsed.get("message")
+        parsed = None
+    else:
+        print("[WeatherAgent] ✓ Two-stage pipeline OK")
 
     if parsed is None:
         print(f"[WeatherAgent] All models failed — structured fallback. Error: {last_error}")

@@ -15,9 +15,8 @@ interface AgentPageProps {
 }
 
 const AGENT_LOADING_MESSAGES = [
-  "Shuffling field notes into place...",
-  "Checking local signals and timing...",
-  "Formatting your scannable briefing...",
+  "Researching...",
+  "Putting it together...",
 ];
 
 export function AgentPage({ title, description, icon: Icon, fetchData, formatData }: AgentPageProps) {

@@ -17,6 +17,7 @@ from utils.llm import (
     SUPPORTED_GEMMA_MODELS,
     generate_content_with_timeout,
     is_retryable_model_error,
+    run_desk_two_stage,
 )
 
 load_dotenv()
@@ -196,47 +197,19 @@ async def run_culture_agent(
     last_error = None
     last_raw   = ""
 
-    for model in CULTURE_MODELS:
-        for attempt in range(3):
-            try:
-                print(f"[CultureAgent] {model} attempt {attempt + 1}...")
-                response = await generate_content_with_timeout(
-                    model=model,
-                    contents=(
-                        f"Generate a complete Cultural Intelligence Briefing for a traveler "
-                        f"visiting {city}, {country}:\n\n{json.dumps(bundle, indent=2)}"
-                    ),
-                    system_instruction=CULTURE_SYSTEM_PROMPT,
-                    temperature=0.2,
-                    max_output_tokens=4096,
-                    timeout_seconds=10_000,
-
-                )
-                last_raw = (response.text or "").strip()
-                text     = last_raw.replace("```json", "").replace("```", "").strip()
-                parsed   = json.loads(text)
-                print(f"[CultureAgent] ✓ {model} OK")
-                break
-
-            except json.JSONDecodeError as exc:
-                last_error = f"JSON parse failed on {model}: {exc}"
-                print(f"[CultureAgent] {last_error}")
-                break
-            except asyncio.TimeoutError:
-                last_error = f"{model} timed out after 90s"
-                print(f"[CultureAgent] {last_error}")
-                break
-            except Exception as exc:
-                last_error = str(exc)
-                if is_retryable_model_error(last_error):
-                    wait = 2 ** attempt
-                    print(f"[CultureAgent] {model} server error, retry in {wait}s...")
-                    await asyncio.sleep(wait)
-                else:
-                    print(f"[CultureAgent] {model} failed: {last_error[:80]}")
-                    break
-        if parsed:
-            break
+    parsed = await run_desk_two_stage(
+        desk_name="culture",
+        system_prompt=CULTURE_SYSTEM_PROMPT,
+        user_prompt=(
+            f"Generate a complete Cultural Intelligence Briefing for a traveler "
+            f"visiting {city}, {country}:\n\n{json.dumps(bundle, indent=2)}"
+        ),
+    )
+    if parsed.get("error"):
+        last_error = parsed.get("message")
+        parsed = None
+    else:
+        print("[CultureAgent] ✓ Two-stage pipeline OK")
 
     if parsed is None:
         print(f"[CultureAgent] All models failed — structured fallback. Error: {last_error}")
