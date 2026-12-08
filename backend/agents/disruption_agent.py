@@ -328,10 +328,7 @@ async def run_disruption_agent(
         month=travel_month,
         year=travel_year
     )
-    cached = await get_cache(cache_key)
-    if cached:
-        print(f"[DisruptionAgent] Serving from cache")
-        return cached
+    # Cache disabled for disruption_agent so every run fetches fresh alerts.
 
     print(f"[DisruptionAgent] Starting scan for {city} "
           f"in {month_name} [search=serper, extract={EXTRACT_MODELS[0]}]...")
@@ -406,7 +403,11 @@ async def run_disruption_agent(
         user_prompt=(
             f"Extract travel disruption events for {city}, {country} in {month_name} "
             f"from the findings below.\n"
-            f"ALSO provide a concise factual assessment for {city}, {country} covering:\n"
+            f"ALSO provide a comprehensive, factual local briefing for {city}, {country} in {month_name} covering ALL of:\n"
+            f"- disruption_hotspots (traffic bottlenecks, transit delays, seasonal weather/fog/flooding risks, construction/strikes)\n"
+            f"- scam_alerts (common tourist/local scams, overcharging, ticket/taxi/ATM scams)\n"
+            f"- positive_notes (what is reliable, safe, or smooth for travelers)\n"
+            f"- backup_plans (actionable contingency steps for transit, power, and connectivity)\n"
             f"- power_situation (outage_frequency: never/rare/occasional/frequent, typical_duration_hours, advisory)\n"
             f"- transport_situation (local_transport_reliability: high/medium/low, surge_pricing_risk: true/false, advisory)\n"
             f"- connectivity_situation (mobile_network_risk: low/medium/high, atm_reliability: high/medium/low, advisory)\n\n"
@@ -444,7 +445,6 @@ async def run_disruption_agent(
         "weather_context_used": weather_context is not None,
     }
 
-    await set_cache(cache_key, parsed, TTL["disruption"])
     print(f"[DisruptionAgent] [OK] Done - "
           f"{len(parsed.get('disruption_hotspots', []))} hotspots "
           f"| source: {data_source}")
