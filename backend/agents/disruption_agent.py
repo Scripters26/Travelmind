@@ -404,10 +404,13 @@ async def run_disruption_agent(
         desk_name="disruption",
         system_prompt=EXTRACTION_PROMPT,
         user_prompt=(
-            f"Extract travel disruption events AND local infrastructure reliability "
-            f"(power outages/duration, local transport reliability/surge pricing, "
-            f"mobile network & ATM reliability) for {city}, {country} in {month_name}:\n\n"
-            f"{combined_findings}"
+            f"Extract travel disruption events for {city}, {country} in {month_name} "
+            f"from the findings below.\n"
+            f"ALSO provide a concise factual assessment for {city}, {country} covering:\n"
+            f"- power_situation (outage_frequency: never/rare/occasional/frequent, typical_duration_hours, advisory)\n"
+            f"- transport_situation (local_transport_reliability: high/medium/low, surge_pricing_risk: true/false, advisory)\n"
+            f"- connectivity_situation (mobile_network_risk: low/medium/high, atm_reliability: high/medium/low, advisory)\n\n"
+            f"FINDINGS:\n{combined_findings}"
         ),
     )
     if parsed.get("error"):
