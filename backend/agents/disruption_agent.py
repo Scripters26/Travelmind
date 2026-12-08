@@ -333,12 +333,11 @@ async def run_disruption_agent(
     print(f"[DisruptionAgent] Starting scan for {city} "
           f"in {month_name} [search=serper, extract={EXTRACT_MODELS[0]}]...")
 
-    # Three focused queries — Serper handles the actual web retrieval
+    # Two focused queries — Serper handles the actual web retrieval
     queries = [
         "road closure flood landslide travel disruption",
         "travel problems warnings tips reddit tripadvisor",
-        "power outage electricity mobile network ATM reliability",
-    ]
+    ][:MAX_SEARCHES]
 
     search_results = []
     data_source    = "serper_web_search"
