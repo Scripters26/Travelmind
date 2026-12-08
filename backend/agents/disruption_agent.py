@@ -404,8 +404,9 @@ async def run_disruption_agent(
         desk_name="disruption",
         system_prompt=EXTRACTION_PROMPT,
         user_prompt=(
-            f"Extract travel disruption events for "
-            f"{city}, {country} in {month_name}:\n\n"
+            f"Extract travel disruption events AND local infrastructure reliability "
+            f"(power outages/duration, local transport reliability/surge pricing, "
+            f"mobile network & ATM reliability) for {city}, {country} in {month_name}:\n\n"
             f"{combined_findings}"
         ),
     )
