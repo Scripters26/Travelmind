@@ -115,6 +115,7 @@ Merge all data into one complete practical cuisine guide.
 
 Rules:
 - Always show costs in local currency using currency_symbol
+- For any restaurant or food market name written in a non-English language/script (e.g. Japanese, Korean, Thai, Arabic, Chinese, etc.), keep the original name AND add its English translation in parentheses right beside it: `Original Name (English Translation)`. If the name is already in English, keep it as-is without adding parentheses.
 - Filter restaurants that exceed daily_budget_local
 - Mark each restaurant as within_budget/tight/over_budget
 - Highlight dietary-friendly options based on restrictions
@@ -241,6 +242,29 @@ async def _get_cuisine_knowledge(
 # Main agent
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _format_bilingual_names(data: dict) -> dict:
+    """Append English translation in () to non-English restaurant/market names."""
+    for key in ("recommended_restaurants", "food_markets"):
+        items = data.get(key)
+        if not isinstance(items, list):
+            continue
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            name = (item.get("name") or "").strip()
+            if not name or "(" in name or name.isascii():
+                continue
+            addr = (item.get("address") or "").strip()
+            en_name = (item.get("name_en") or "").strip()
+            if not en_name and addr:
+                first_part = addr.split(",", 1)[0].strip()
+                if first_part and first_part.isascii() and not first_part[0].isdigit():
+                    en_name = first_part
+            if en_name and en_name.lower() != name.lower():
+                item["name"] = f"{name} ({en_name})"
+    return data
+
+
 async def run_cuisine_agent(
     city: str,
     country: str,
@@ -277,7 +301,7 @@ async def run_cuisine_agent(
     cached = await get_cache(cache_key)
     if cached:
         print("[CuisineAgent] Serving from cache")
-        return cached
+        return _format_bilingual_names(cached)
 
     print(f"[CuisineAgent] Starting for {city}...")
 
@@ -474,6 +498,7 @@ async def run_cuisine_agent(
             "_fallback_used":         True,
             "_fallback_reason":       last_error or "unknown",
         }
+        return _format_bilingual_names(parsed)
 
     # ── Deterministic weather merge enrichment ───────────────────────────────
     if compact_weather:
@@ -515,5 +540,6 @@ async def run_cuisine_agent(
         "generated_at":         datetime.now().isoformat(),
     }
 
+    _format_bilingual_names(parsed)
     await set_cache(cache_key, parsed, TTL["cuisine"])
     return parsed
