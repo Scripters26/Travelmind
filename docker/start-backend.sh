@@ -2,7 +2,7 @@
 set -euo pipefail
 
 export PYTHON_BACKEND_URL="${PYTHON_BACKEND_URL:-http://127.0.0.1:8000}"
-export SERVE_STATIC="${SERVE_STATIC:-false}"
+export SERVE_STATIC="${SERVE_STATIC:-true}"
 
 uvicorn backend.main:app --host 127.0.0.1 --port 8000 &
 UVICORN_PID=$!

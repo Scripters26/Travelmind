@@ -14,8 +14,6 @@ __pycache__
 **/__pycache__
 .venv
 venv
-artifacts/travelmind/*
-!artifacts/travelmind/package.json
 artifacts/travelmind-mobile/*
 !artifacts/travelmind-mobile/package.json
 artifacts/mockup-sandbox/*

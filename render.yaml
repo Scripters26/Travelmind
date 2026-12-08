@@ -11,7 +11,7 @@ services:
       - key: ENV
         value: production
       - key: SERVE_STATIC
-        value: "false"
+        value: "true"
       - key: PYTHON_BACKEND_URL
         value: http://127.0.0.1:8000
       - key: CORS_ALLOWED_ORIGINS
