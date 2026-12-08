@@ -7,6 +7,14 @@ Centralized configuration for TravelMind's two-stage AI pipeline:
 # ---------------------------------------------------------------------------
 # Stage 1: Gemini Research Configuration
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# Stage 1: Research Configuration (Groq Compound with built-in web search)
+# ---------------------------------------------------------------------------
+GROQ_RESEARCH_MODEL = "qwen/qwen3.8-27b"
+GROQ_RESEARCH_FALLBACK_MODEL = "openai/gpt-oss-120b"
+GROQ_RESEARCH_TIMEOUT_SECONDS = 30
+GROQ_RESEARCH_TEMPERATURE = 0.2
+
 GEMINI_RESEARCH_MODEL = "gemini-3.5-flash-lite"
 GEMINI_FALLBACK_MODEL = "gemini-3.1-flash-lite"
 GEMINI_TIMEOUT_SECONDS = 30
@@ -30,7 +38,7 @@ If you cannot find reliable data for a topic, explicitly note "No reliable data 
 # Fallback model (json_object mode):
 #   - llama-3.3-70b-versatile
 GROQ_SYNTHESIS_MODEL = "openai/gpt-oss-120b"
-GROQ_FALLBACK_MODEL = "llama-3.3-70b-versatile"
+GROQ_FALLBACK_MODEL = "openai/gpt-oss-20b"
 GROQ_STRICT_SCHEMA_MODELS = {
     "openai/gpt-oss-120b",
     "openai/gpt-oss-20b",

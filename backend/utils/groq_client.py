@@ -16,10 +16,15 @@ from pydantic import BaseModel, ValidationError
 from config.pipeline_config import (
     GROQ_FALLBACK_MODEL,
     GROQ_MAX_OUTPUT_TOKENS,
+    GROQ_RESEARCH_FALLBACK_MODEL,
+    GROQ_RESEARCH_MODEL,
+    GROQ_RESEARCH_TEMPERATURE,
+    GROQ_RESEARCH_TIMEOUT_SECONDS,
     GROQ_STRICT_SCHEMA_MODELS,
     GROQ_SYNTHESIS_MODEL,
     GROQ_SYNTHESIS_TEMPERATURE,
     GROQ_TIMEOUT_SECONDS,
+    STAGE1_RESEARCH_SYSTEM_PROMPT,
 )
 from utils.gemini_client import _load_env_once
 
@@ -30,7 +35,7 @@ GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
 
 def _get_groq_api_key() -> str:
     _load_env_once()
-    api_key = os.getenv("GROQ_API_KEY")
+    api_key = (os.getenv("GROQ_API_KEY") or "").strip()
     if not api_key:
         raise RuntimeError("GROQ_API_KEY is not set")
     return api_key
@@ -198,3 +203,89 @@ async def synthesize_structured_json(
             continue
 
     raise RuntimeError(f"Stage 2 (Groq) synthesis failed: {last_error}")
+
+
+async def research_with_groq(
+    *,
+    desk_name: str,
+    research_prompt: str,
+    timeout_seconds: int = GROQ_RESEARCH_TIMEOUT_SECONDS,
+) -> tuple[str, list[Dict[str, str]], float]:
+    """
+    Stage 1: Gather live web research using Groq Compound (built-in web search).
+    Returns (raw_research_text, sources, duration_seconds).
+    """
+    import time
+
+    t0 = time.perf_counter()
+    api_key = _get_groq_api_key()
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+    }
+    models_to_try = [GROQ_RESEARCH_MODEL, GROQ_RESEARCH_FALLBACK_MODEL]
+    last_error: Optional[Exception] = None
+
+    for model in models_to_try:
+        payload = {
+            "model": model,
+            "messages": [
+                {"role": "system", "content": STAGE1_RESEARCH_SYSTEM_PROMPT},
+                {"role": "user", "content": research_prompt},
+            ],
+            "temperature": GROQ_RESEARCH_TEMPERATURE,
+            "max_tokens": GROQ_MAX_OUTPUT_TOKENS,
+        }
+        for attempt in range(2):
+            try:
+                async with httpx.AsyncClient(timeout=timeout_seconds) as client:
+                    resp = await client.post(GROQ_CHAT_URL, headers=headers, json=payload)
+
+                if resp.status_code == 429:
+                    retry_after = float(resp.headers.get("retry-after", 2.0 * (attempt + 1)))
+                    logger.warning(
+                        "[%s] Stage 1 (Groq %s) rate limited (429); retrying in %.1fs",
+                        desk_name,
+                        model,
+                        retry_after,
+                    )
+                    await asyncio.sleep(min(retry_after, 6.0))
+                    continue
+
+                resp.raise_for_status()
+                data = resp.json()
+                message = data["choices"][0]["message"]
+                raw_text = (message.get("content") or "").strip()
+
+                sources: list[Dict[str, str]] = []
+                seen_urls: set[str] = set()
+                for tool_call in message.get("executed_tools") or []:
+                    search_results = (tool_call.get("search_results") or {}).get("results") or []
+                    for item in search_results:
+                        url = item.get("url") or ""
+                        title = item.get("title") or url
+                        if url and url not in seen_urls:
+                            seen_urls.add(url)
+                            sources.append({"title": title, "url": url})
+
+                elapsed = time.perf_counter() - t0
+                logger.info(
+                    "[%s] Stage 1 (Groq %s) completed in %.2fs (%d chars, %d sources)",
+                    desk_name,
+                    model,
+                    elapsed,
+                    len(raw_text),
+                    len(sources),
+                )
+                return raw_text, sources, elapsed
+
+            except Exception as exc:
+                last_error = exc
+                logger.warning("[%s] Stage 1 (Groq %s) error: %s", desk_name, model, str(exc)[:200])
+                if attempt == 0:
+                    await asyncio.sleep(1.0)
+                    continue
+                break
+
+    elapsed = time.perf_counter() - t0
+    raise RuntimeError(f"[{desk_name}] Stage 1 (Groq Compound) failed after {elapsed:.2f}s: {last_error}")

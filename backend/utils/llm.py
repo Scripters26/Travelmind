@@ -23,7 +23,7 @@ from config.pipeline_config import (
     STAGE2_SYNTHESIS_SYSTEM_PROMPT,
 )
 from utils.gemini_client import get_genai_client
-from utils.groq_client import synthesize_structured_json
+from utils.groq_client import research_with_groq, synthesize_structured_json
 
 logger = logging.getLogger("travelmind.llm")
 
@@ -183,17 +183,17 @@ async def run_two_stage_pipeline(
     Execute Stage 1 (Gemini Search Research) -> Stage 2 (Groq JSON Synthesis).
     Returns validated dict with `sources` attached, or a structured error object.
     """
-    # Stage 1: Gemini Research
+    # Stage 1: Groq Compound Research (built-in web search)
     try:
-        raw_research, sources, stage1_secs = await research_with_gemini(
+        raw_research, sources, stage1_secs = await research_with_groq(
             desk_name=desk_name,
             research_prompt=research_prompt,
         )
     except Exception as exc:
-        logger.error("[%s] Pipeline failed at Stage 1 (Gemini): %s", desk_name, exc)
+        logger.error("[%s] Pipeline failed at Stage 1 (Groq Compound): %s", desk_name, exc)
         return {
             "error": True,
-            "stage": "stage1_research_gemini",
+            "stage": "stage1_research_groq",
             "message": str(exc),
             "sources": [],
         }
