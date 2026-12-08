@@ -411,6 +411,7 @@ async def run_disruption_agent(
             f"- power_situation (outage_frequency: never/rare/occasional/frequent, typical_duration_hours, advisory)\n"
             f"- transport_situation (local_transport_reliability: high/medium/low, surge_pricing_risk: true/false, advisory)\n"
             f"- connectivity_situation (mobile_network_risk: low/medium/high, atm_reliability: high/medium/low, advisory)\n\n"
+            f"Return a single JSON object (NOT a JSON array) with all required keys.\n\n"
             f"FINDINGS:\n{combined_findings}"
         ),
     )
