@@ -15,9 +15,9 @@ services:
       - key: PYTHON_BACKEND_URL
         value: http://127.0.0.1:8000
       - key: CORS_ALLOWED_ORIGINS
-        value: https://travelmind-chamy1.vercel.app
+        value: https://travelmind-chamy1.vercel.app,https://travelmind-lemon.vercel.app
       - key: ALLOWED_ORIGINS
-        value: https://travelmind-chamy1.vercel.app
+        value: https://travelmind-chamy1.vercel.app,https://travelmind-lemon.vercel.app
       - key: AUTH_COOKIE_SAMESITE
         value: Lax
       - key: AUTH_SESSION_SECRET

@@ -343,8 +343,9 @@ async def run_driving_agent(
             f"[DrivingAgent] All models failed — "
             f"structured fallback. Error: {last_error}"
         )
-        avg_score = round(
-            sum(d["driving_score"]["driving_score"] for d in daily_scores) / len(daily_scores)
+        avg_score = (
+            round(sum(d["driving_score"]["driving_score"] for d in daily_scores) / len(daily_scores))
+            if daily_scores else 50
         )
         fallback_risk = (
             "extreme" if avg_score < 25 else
