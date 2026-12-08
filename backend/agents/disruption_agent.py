@@ -433,6 +433,29 @@ async def run_disruption_agent(
                 month_name,
                 index=2,
             )
+            if not infra_text:
+                tavily_key = os.getenv("TAVILY_API_KEY", "").strip()
+                if tavily_key:
+                    try:
+                        import aiohttp
+                        async with aiohttp.ClientSession() as session:
+                            async with session.post(
+                                "https://api.tavily.com/search",
+                                json={
+                                    "api_key": tavily_key,
+                                    "query": f"{city} {country} power outage electricity mobile network ATM reliability",
+                                    "max_results": 5,
+                                },
+                                timeout=aiohttp.ClientTimeout(total=15),
+                            ) as resp:
+                                if resp.status == 200:
+                                    tdata = await resp.json()
+                                    infra_text = "\n".join(
+                                        f"- {r.get('title', '')}: {r.get('content', '')}"
+                                        for r in tdata.get("results", [])
+                                    )
+                    except Exception as exc:
+                        print(f"[DisruptionAgent] Tavily fallback failed: {exc}")
             if infra_text:
                 from utils.groq_client import synthesize_structured_json
                 from config.pipeline_config import STAGE2_SYNTHESIS_SYSTEM_PROMPT
